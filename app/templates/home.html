@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% block main %}
+<section class="card" aria-labelledby="encrypt-title">
+  <div class="card-head"><span>PROTECT SCANS</span><span>#1</span></div>
+
+  <div class="backdrop">
+    <form class="window split" action="/upload" method="post" enctype="multipart/form-data">
+      <div class="pane">
+        <div class="dots" aria-hidden="true"><i></i><i></i><i></i></div>
+        <label class="drop" data-drop>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 11.5l-8.6 8.6a5.5 5.5 0 01-7.8-7.8l9-9a3.7 3.7 0 015.2 5.2l-9 9a1.8 1.8 0 01-2.6-2.6l8.3-8.3"/></svg>
+          <span data-filename>Choose or drop a scan</span>
+          <small>PNG, JPEG or DICOM, up to 10 MB</small>
+          <input type="file" name="file" accept=".png,.jpg,.jpeg,.dcm,.dicom,image/png,image/jpeg,application/dicom" required>
+        </label>
+        <label class="field">Test patient ID (optional)
+          <input type="text" name="patient_ref" maxlength="40" placeholder="TEST-001" autocomplete="off">
+        </label>
+        <button class="button primary" type="submit">Encrypt file</button>
+      </div>
+
+      <div class="pane lens code" data-lens data-x="0.38" data-y="0.3" data-zoom="1.15" tabindex="0"
+           role="img" aria-label="Example: unreadable ciphertext. A magnifying glass shows the patient details that only the key can reveal.">
+        <ol class="layer under" aria-hidden="true">
+          {% for line in ["9f3a c71e 04b8 5dd2", "e1a0 7b6c f952 13ce", "48d7 0a9b 6e31 b5f4", "c20e 8f15 a7d9 3c60", "5b94 d3e2 18af 7c0d", "0d6f 29c8 e4b1 96a3", "a35c f10a 7d4e 82b9", "761b 4ec5 9a08 df27", "d8e3 b267 31fc 45aa", "2c49 95da c6f0 0e7b", "bf02 6a3d 5819 e4c6"] %}
+          <li><code>{{ line }}</code></li>
+          {% endfor %}
+        </ol>
+        <ol class="layer over" aria-hidden="true">
+          {% for key, value in [("name", "'TEST^PATIENT'"), ("id", "'TEST-001'"), ("born", "'19900101'"), ("modality", "'CT'"), ("part", "'HEAD'"), ("study", "'BRAIN'"), ("date", "'20261213'"), ("slices", "1"), ("rows", "512"), ("cols", "512"), ("bits", "8")] %}
+          <li><code><b>{{ key }}</b> = <em>{{ value }}</em></code></li>
+          {% endfor %}
+        </ol>
+        <div class="glass" aria-hidden="true"></div>
+      </div>
+    </form>
+  </div>
+
+  <h1 id="encrypt-title">Encrypt a medical image</h1>
+  <hr>
+  <p class="lead">Your file is locked with AES-256-GCM before it is saved. Drag the magnifying glass to see what the key protects.</p>
+
+  {% if error %}<p class="notice bad" role="alert">{{ error }}</p>{% endif %}
+
+  <div class="row center">
+    <span class="muted">No file to hand?</span>
+    {% for key, label in samples.items() %}
+    <form action="/sample/{{ key }}" method="post"><button class="button" type="submit">{{ label }}</button></form>
+    {% endfor %}
+  </div>
+</section>
+
+<section class="card" aria-labelledby="files-title">
+  <div class="card-head"><span>YOUR FILES</span><span>{{ records|length }}</span></div>
+  <h2 id="files-title" class="sr-only">Your files</h2>
+  {% if records %}
+  <ul class="window files">
+    {% for r in records %}
+    <li><a href="/records/{{ r.id }}">
+      <span class="name">{{ r.name }}</span>
+      <span class="muted">{{ r.patient_ref or "No patient ID" }}, {{ r.kind }}, {{ r.size|filesize }}</span>
+      <time class="muted">{{ r.created|when }}</time>
+    </a></li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="window empty">Nothing here yet. Upload a scan or try a sample.</p>
+  {% endif %}
+</section>
+{% endblock %}

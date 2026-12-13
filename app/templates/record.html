@@ -1,0 +1,119 @@
+{% extends "base.html" %}
+{% block title %}{{ record.name }} | MedCrypt{% endblock %}
+{% block main %}
+<section class="card" aria-labelledby="record-title">
+  <div class="card-head"><span>INSPECT</span><span>#2</span></div>
+
+  <div class="backdrop">
+    <div class="window">
+      <div class="titlebar"><div class="dots" aria-hidden="true"><i></i><i></i><i></i></div><span>{{ record.name }}</span></div>
+      {% if stats %}
+      <div class="lens scan" data-lens data-x="0.62" data-y="0.42" data-zoom="1" tabindex="0" role="img"
+           aria-label="The encrypted pixels look like noise. The magnifying glass shows the decrypted scan underneath. Move it with the arrow keys.">
+        <img class="layer under" src="/records/{{ record.id }}/encrypted.png" alt="">
+        <div class="layer over"><img src="/records/{{ record.id }}/original.png" alt=""></div>
+        <div class="glass" aria-hidden="true"></div>
+      </div>
+      <div class="segmented" data-views>
+        <button type="button" data-view="lens" aria-pressed="true">Magnifying glass</button>
+        <button type="button" data-view="encrypted" aria-pressed="false">Encrypted</button>
+        <button type="button" data-view="original" aria-pressed="false">Decrypted</button>
+      </div>
+      {% else %}
+      <p class="empty">This DICOM file is encrypted, but its pixels cannot be previewed (compressed or unsupported format). You can still download it.</p>
+      {% endif %}
+    </div>
+  </div>
+
+  <h1 id="record-title">{% if stats %}Unreadable without the key{% else %}Encrypted and stored{% endif %}</h1>
+  <hr>
+  <p class="lead">{{ record.kind }}{% if record.width %}, {{ record.width }} × {{ record.height }} pixels{% endif %}, {{ record.size|filesize }}{% if record.patient_ref %}, patient ID {{ record.patient_ref }}{% endif %}.</p>
+
+  <div class="row center">
+    <a class="button primary" href="/records/{{ record.id }}/download">Download decrypted file</a>
+    <a class="button" href="/records/{{ record.id }}/download-encrypted">Download encrypted file</a>
+  </div>
+</section>
+
+<section class="card" aria-labelledby="proof-title">
+  <div class="card-head"><span>INTEGRITY</span><span>AES-256-GCM</span></div>
+  <h2 id="proof-title">Recovery and tamper check</h2>
+  <dl class="window facts">
+    <div><dt>Recovered file matches (SHA-256)</dt><dd class="{{ 'good' if record.sha_match else 'bad' }}">{{ "Yes, identical" if record.sha_match else "No" }}</dd></div>
+    {% if record.mse is not none %}
+    <div><dt>Mean squared error</dt><dd>{{ "%.4f"|format(record.mse) }}</dd></div>
+    <div><dt>PSNR</dt><dd>{{ "Infinite (no difference)" if record.psnr is none else "%.2f dB"|format(record.psnr) }}</dd></div>
+    {% endif %}
+    <div><dt>Encryption time</dt><dd>{{ "%.3f"|format(record.encrypt_ms) }} ms</dd></div>
+    <div><dt>Decryption time</dt><dd>{{ "%.3f"|format(record.decrypt_ms) }} ms</dd></div>
+    <div><dt>Stored size (nonce and tag add 28 bytes)</dt><dd>{{ record.stored|filesize }}</dd></div>
+    <div class="stack"><dt>Original SHA-256</dt><dd><code>{{ record.sha256 }}</code></dd></div>
+    <div class="stack"><dt>First 96 stored bytes</dt><dd><code>{{ preview_hex }}</code></dd></div>
+  </dl>
+  <form class="row center" action="/records/{{ record.id }}/tamper#tamper" method="post">
+    <button class="button" type="submit">Run tamper test</button>
+  </form>
+  {% if tamper %}
+  <p id="tamper" class="notice {{ 'good' if tamper.rejected else 'bad' }}" role="status">
+    {% if tamper.rejected %}Changed one bit at byte {{ tamper.position }} of a copy. Decryption was refused, so the change was detected.
+    {% else %}The changed copy was accepted. This should never happen.{% endif %}
+  </p>
+  {% endif %}
+</section>
+
+{% if stats %}
+<section class="card" aria-labelledby="stats-title">
+  <div class="card-head"><span>STATISTICS</span><span>8-BIT GREY</span></div>
+  <h2 id="stats-title">How random is the result?</h2>
+  <p class="lead">The pixels are encrypted on their own with a throwaway key, then compared with the original.</p>
+
+  <div class="charts">
+    {% for key, label in [("original", "Original"), ("encrypted", "Encrypted")] %}
+    {% set h = stats[key].histogram %}
+    {% set top = h|max %}
+    <figure class="window">
+      <figcaption>{{ label }} pixel values</figcaption>
+      <svg viewBox="0 0 256 90" role="img" aria-label="Histogram of {{ label|lower }} pixel values">
+        {% for n in h %}
+        {% set height = (n / top * 84) if n else 0 %}
+        <g><rect class="hit" x="{{ loop.index0 * 4 }}" y="0" width="4" height="86"/>
+          <rect class="bar" x="{{ loop.index0 * 4 + 0.4 }}" y="{{ 86 - height }}" width="3.2" height="{{ height }}"/>
+          <title>Values {{ loop.index0 * 4 }} to {{ loop.index0 * 4 + 3 }}: {{ "{:,}".format(n) }} pixels</title></g>
+        {% endfor %}
+        <line x1="0" x2="256" y1="86.5" y2="86.5"/>
+      </svg>
+      <div class="axis"><span>0 (black)</span><span>255 (white)</span></div>
+    </figure>
+    {% endfor %}
+  </div>
+
+  <div class="window scroll">
+    <table>
+      <thead><tr><th scope="col">Measure</th><th scope="col">Original</th><th scope="col">Encrypted</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">Entropy (maximum 8)</th><td>{{ "%.4f"|format(stats.original.entropy) }}</td><td>{{ "%.4f"|format(stats.encrypted.entropy) }}</td></tr>
+        {% for d in ["horizontal", "vertical", "diagonal"] %}
+        <tr><th scope="row">{{ d|capitalize }} correlation</th><td>{{ "%.4f"|format(stats.original[d]) }}</td><td>{{ "%.4f"|format(stats.encrypted[d]) }}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  <h3>Change one pixel, then encrypt again</h3>
+  <div class="window scroll">
+    <table>
+      <thead><tr><th scope="col">Nonce</th><th scope="col">NPCR</th><th scope="col">UACI</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">New each time (how this app works)</th><td>{{ "%.4f"|format(stats.fresh[0]) }}%</td><td>{{ "%.4f"|format(stats.fresh[1]) }}%</td></tr>
+        <tr><th scope="row">Reused (unsafe, test only)</th><td>{{ "%.4f"|format(stats.reused[0]) }}%</td><td>{{ "%.4f"|format(stats.reused[1]) }}%</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="note">The high scores come from the new random nonce, not from the changed pixel spreading through the image. With the nonce held still, GCM changes only that one byte. Report both rows.</p>
+</section>
+{% endif %}
+
+<form class="row center" action="/records/{{ record.id }}/delete" method="post" data-confirm="Delete this file? This cannot be undone.">
+  <button class="button danger" type="submit">Delete file</button>
+</form>
+{% endblock %}

@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block title %}Performance | MedCrypt{% endblock %}
+{% block width %}wide{% endblock %}
+{% block main %}
+<section class="card" aria-labelledby="perf-title">
+  <div class="card-head"><span>MEASURE PERFORMANCE</span><span>#3</span></div>
+  <h1 id="perf-title">How fast is AES-256?</h1>
+  <hr>
+  <p class="lead">Each file is encrypted and decrypted {{ repeats }} times. Five synthetic sizes are tested, plus your ten newest files.</p>
+  <form class="row center" action="/performance/run" method="post" data-busy="Measuring…">
+    <button class="button primary" type="submit">{{ "Measure again" if result else "Run measurements" }}</button>
+    {% if result %}<a class="button" href="/performance.csv">Download CSV</a>{% endif %}
+  </form>
+
+  {% if result %}
+  <div class="window scroll">
+    <table class="results">
+      <thead><tr>
+        <th scope="col">File</th><th scope="col">Size</th><th scope="col">Encrypt (ms)</th><th scope="col">Decrypt (ms)</th>
+        <th scope="col">Encrypt (MB/s)</th><th scope="col">Decrypt (MB/s)</th><th scope="col">CPU</th><th scope="col">Peak memory</th><th scope="col">Exact</th>
+      </tr></thead>
+      <tbody>
+        {% for r in result.rows %}
+        <tr>
+          <th scope="row">{{ r.label }}</th>
+          <td>{{ r.bytes|filesize }}</td>
+          <td>{{ "%.3f"|format(r.encrypt_ms) }} <small>± {{ "%.3f"|format(r.encrypt_sd) }}</small></td>
+          <td>{{ "%.3f"|format(r.decrypt_ms) }} <small>± {{ "%.3f"|format(r.decrypt_sd) }}</small></td>
+          <td>{{ "{:,.0f}".format(r.encrypt_mbps) }}</td>
+          <td>{{ "{:,.0f}".format(r.decrypt_mbps) }}</td>
+          <td>{{ "%.0f"|format(r.cpu_percent) }}%</td>
+          <td>{{ "%.2f"|format(r.peak_memory_mb) }} MB</td>
+          <td class="{{ 'good' if r.exact_recovery else 'bad' }}">{{ "Yes" if r.exact_recovery else "No" }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p class="note">Measured {{ result.when|when }} on {{ result.machine.system }}, {{ result.machine.cpu_cores }} CPU cores, {{ result.machine.ram_gb }} GB RAM, Python {{ result.machine.python }}. Times are the mean ± standard deviation. CPU is the share of one core. Run your report figures on one computer under the same conditions.</p>
+  {% else %}
+  <p class="window empty">No results yet. A run takes a few seconds.</p>
+  {% endif %}
+</section>
+{% endblock %}
